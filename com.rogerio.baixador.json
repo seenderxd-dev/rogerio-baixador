@@ -1,0 +1,7 @@
+{
+  "name": "com.rogerio.baixador",
+  "description": "Rogerio Baixador",
+  "path": "ponte.bat",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://ndbpdjcnfllnmdahbpjolcicgiepmnob/"]
+}
