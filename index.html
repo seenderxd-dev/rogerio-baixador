@@ -63,7 +63,7 @@
   <ul>
     <li>Recebe o link e baixa o vídeo para a pasta de downloads do seu computador.</li>
     <li>Ao abrir, verifica se o texto que você copiou por último é um link, para já preencher a caixa de download. Esse texto não sai do seu computador, a não ser que você mande baixar o link.</li>
-    <li>Guarda arquivos temporários durante o download e os apaga quando é fechado.</li>
+    <li>Guarda arquivos temporários durante o download, com o link baixado, e os apaga quando é fechado. Se o app travar, eles podem sobrar no computador.</li>
   </ul>
 
   <h2>Serviços externos</h2>
@@ -72,6 +72,7 @@
     <li><b>O site do vídeo</b>, para fazer o download que você pediu.</li>
     <li><b>GitHub</b>, para procurar e baixar atualizações do app.</li>
     <li><b>GitHub, nodejs.org e gyan.dev</b>, durante a instalação, para baixar os programas de que o app precisa.</li>
+    <li><b>PyPI</b>, só para atualizar quem usa o app sem ter passado pelo instalador.</li>
   </ul>
 
   <h2>Compartilhamento com terceiros</h2>
@@ -83,7 +84,8 @@
   <h2>Como apagar os seus dados</h2>
   <ul>
     <li><b>Extensão:</b> remova a extensão do Chrome. As preferências são apagadas junto.</li>
-    <li><b>App:</b> apague a pasta <code>C:\Program Files\Baixador</code> e a pasta <code>%LOCALAPPDATA%\RogerioBaixador</code>.</li>
+    <li><b>App:</b> apague estas pastas: <code>C:\Program Files\Baixador</code>, <code>%LOCALAPPDATA%\RogerioBaixador</code>, <code>%APPDATA%\Baixador</code>, <code>%TEMP%\baixador</code> e <code>%USERPROFILE%\.cache\yt-dlp</code>. Apague também o atalho da Área de Trabalho.</li>
+    <li><b>Registro do Windows:</b> sobra uma entrada que diz ao navegador onde fica o app. Ela não tem dados seus. Para remover, apague a chave <code>com.rogerio.baixador</code> em <code>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts</code> e em <code>HKEY_CURRENT_USER\Software\Microsoft\Edge\NativeMessagingHosts</code>.</li>
     <li><b>Vídeos:</b> apague os arquivos da pasta <code>Downloads\videos baixados</code>.</li>
   </ul>
 
