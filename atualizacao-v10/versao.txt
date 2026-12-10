@@ -1,0 +1,17 @@
+rogerio-baixador
+numero 11
+DF7D5C15EB23EFCDA1EC58FDB8F63ED58620F6AB58A204BDCCFD3D8D7E711769  baixador.ps1
+B8B6B0DC8E8BFAB3C2664D0193FCB41BF26FF66F4AF05E29D40EDEC6A8D48CDE  motor.ps1
+C8EF80111A2ABFB9554C18E2B8FDE15E0B62A80D6BE39821A5298C0A0BA6DDB8  corte.ps1
+B456849D96344392DE97A5BF23D2262F2C12DB7375F0DD731314BFFD28A0FDCC  filtro.js
+A97D81BE16B37870181D4A63D5C238937DEEB1938D4E0450A99DA83D70BC998E  icone.ico
+tamanho 33317 baixador.ps1
+tamanho 51029 motor.ps1
+tamanho 43868 corte.ps1
+tamanho 3599 filtro.js
+tamanho 369214 icone.ico
+mudou Fotos sempre na qualidade original. Pra corrigir também o botão direito no Instagram, instala de novo pelo link (a extensão nova vem junto).
+mudou Novo formato Foto (JPG): baixa só as fotos, em Original, 2048, 1080 ou 720 px.
+mudou Pasta do perfil: as pastas Vídeos e Imagens só aparecem quando o perfil tem os dois tipos.
+mudou Vídeos do X e fotos do Pinterest vêm na melhor qualidade disponível.
+mudou Instalando de novo, o Rogério Baixador aparece na pesquisa do Windows (Menu Iniciar).
