@@ -12,9 +12,11 @@ Baixe apenas vídeos seus ou que você tem permissão para baixar.
 
 O instalador não tem assinatura digital, então o Windows pode mostrar um aviso azul. Nesse caso, clique em "Mais informações" e em "Executar assim mesmo".
 
-**Tinha a versão 9 ou mais antiga?** Instale esta por cima, uma vez só. Seus vídeos ficam. Daqui pra frente, as atualizações chegam sozinhas.
+**Tinha a versão 9 ou mais antiga?** Instale esta por cima, uma vez só. Seus vídeos ficam. Daqui pra frente, o app avisa quando sai versão nova e pergunta antes de atualizar.
 
-Na Área de Trabalho ficam dois atalhos: "Rogério Baixador" (abre o app) e "Rogério Baixador - procurar atualização" (procura versão nova e pergunta antes; também volta pra versão anterior).
+**Já tem a versão 10?** O app avisa da versão nova sozinho. Mas, pra ter a extensão corrigida (fotos do Instagram em qualidade original pelo botão direito) e o app na pesquisa do Windows, instale por cima também.
+
+O app aparece na pesquisa do Windows ("Rogério Baixador"). Na Área de Trabalho ficam dois atalhos: "Rogério Baixador" (abre o app) e "Rogério Baixador - procurar atualização" (procura versão nova e pergunta antes; também volta pra versão anterior).
 
 ## Extensão do navegador
 
@@ -36,13 +38,13 @@ A extensão fica em `C:\Program Files\Baixador\extensao`. O ícone do Rogério f
 
 Botão direito numa imagem (Pinterest, X...) > "Baixar com o Rogério": baixa a imagem.
 
-**Pelo app:** cole o link (ou vários, um por linha) e clique em BAIXAR. Link de perfil ou playlist: escolha "5, 10 ou 20 de cada vez". Só um pedaço: clique em CORTAR, arraste as pontas azuis e clique em SALVAR.
+**Pelo app:** cole o link (ou vários, um por linha) e clique em BAIXAR. Link de perfil ou playlist: escolha "5, 10 ou 20 de cada vez". Só um pedaço: clique em CORTAR, arraste as pontas azuis e clique em SALVAR. Só as fotos: escolha o formato "Foto (JPG)" e o tamanho (Original, 2048, 1080 ou 720 px).
 
 **Onde ficam:** Downloads > videos baixados.
-- Com "Separar em pastas por perfil": `@perfil > Vídeos / Imagens`.
-- Pack: `Pack <data e hora> > @perfil > Vídeos / Imagens`.
+- Com "Separar em pastas por perfil": `@perfil` (as pastas Vídeos e Imagens só aparecem quando o perfil tem os dois).
+- Pack: `Pack <data e hora> > @perfil`.
 
-O Instagram vem em Full HD: o app converte sozinho pra abrir no Premiere.
+Fotos vêm na qualidade original, e vídeos do Instagram em Full HD (o app converte sozinho pra abrir no Premiere).
 
 ## Não funcionou?
 
