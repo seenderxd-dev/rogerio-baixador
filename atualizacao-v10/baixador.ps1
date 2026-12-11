@@ -1,4 +1,4 @@
-﻿# Rogério Baixador: cola link(s), clica Baixar, os arquivos caem em Downloads\videos baixados.
+﻿# Rogério Baixador: cola link(s), clica Baixar, os arquivos caem em Downloads\Rogério Vídeos (ou na pasta que a pessoa escolheu).
 # Teste sem clicar: -Teste "link1 link2" [-Formato 0-3] [-Qualidade 0-3] [-Trecho 5-12] [-Quantos 0-2] [-Perfil 0-1] [-Print tela.png] -> baixa, imprime o resultado e fecha.
 # Extensão do navegador: -Url "link1 link2" já começa a baixar.  -Corte "link ou arquivo" abre direto na tela de Corte.
 param([string]$Teste, [int]$Formato = 0, [int]$Qualidade = 1, [string]$Print, [string]$Url, [string]$Trecho, [string]$Corte, [int]$Quantos = -1, [int]$Perfil = -1, [switch]$Pacote, [switch]$Solto)
@@ -13,7 +13,10 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 # A pasta Downloads pode ter sido mudada de lugar: pergunta pro Windows onde ela está.
 $baixados = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders" -ErrorAction SilentlyContinue)."{374DE290-123F-4565-9164-39C4925E467B}"
-$pasta  = "$(if ($baixados -and (Test-Path -LiteralPath $baixados)) { $baixados } else { "$env:USERPROFILE\Downloads" })\videos baixados"
+$pasta  = "$(if ($baixados -and (Test-Path -LiteralPath $baixados)) { $baixados } else { "$env:USERPROFILE\Downloads" })\Rogério Vídeos"
+# "mudar onde salva": a pasta escolhida fica guardada; se ela sumiu (pendrive, HD fora), volta pra padrão
+$escolhida = "$(Get-Content -LiteralPath "$env:LOCALAPPDATA\RogerioBaixador\pasta.txt" -Encoding UTF8 -TotalCount 1 -ErrorAction SilentlyContinue)"
+if ($escolhida -and (Test-Path -LiteralPath $escolhida -PathType Container)) { $pasta = $escolhida }
 $versao = if ("$(Get-Content "$PSScriptRoot\versao.txt" -TotalCount 2 -ErrorAction SilentlyContinue)" -match 'numero (\d+)') { $Matches[1] } else { "?" }
 # Uma pasta por janela. Fica no mesmo disco dos vídeos: o arquivo pronto muda de lugar de uma vez, sem cópia que possa parar no meio.
 $outroDisco = [IO.Path]::GetPathRoot($pasta) -ne [IO.Path]::GetPathRoot($env:TEMP) -or (Get-Item -LiteralPath (Split-Path $pasta) -ErrorAction SilentlyContinue).LinkType
@@ -132,6 +135,15 @@ Rotulo "LINK COM VÁRIOS VÍDEOS  (perfil, playlist)" 20 300
 $qtdCb = Novo ComboBox @{ DropDownStyle = "DropDownList"; FlatStyle = "Flat"; Location = "20,318"; Size = "275,28"; BackColor = $cor.card; ForeColor = $cor.texto }
 [void]$qtdCb.Items.AddRange(@("Baixar 5 de cada vez", "Baixar 10 de cada vez", "Baixar 20 de cada vez"))
 Rotulo "PASTAS" 310 300
+$mudar = Novo LinkLabel @{ Text = "mudar onde salva"; Location = "440,298"; Size = "150,18"; TextAlign = "MiddleRight"; Font = Fonte "Consolas" 8.5; LinkBehavior = "HoverUnderline"; LinkColor = $cor.ciano; ActiveLinkColor = $cor.texto }
+$dica = New-Object Windows.Forms.ToolTip; $dica.SetToolTip($mudar, "Salvando em: $pasta")
+$mudar.Add_LinkClicked({
+    $d = New-Object Windows.Forms.FolderBrowserDialog -Property @{ Description = "Onde salvar os vídeos e fotos? (agora: $pasta)"; SelectedPath = $pasta; ShowNewFolderButton = $true }
+    if ($d.ShowDialog($form) -ne "OK" -or -not $d.SelectedPath) { return }
+    try { New-Item -ItemType Directory -Force $dados | Out-Null; Set-Content -LiteralPath "$dados\pasta.txt" $d.SelectedPath -Encoding UTF8 } catch { }
+    $script:pasta = $d.SelectedPath; $dica.SetToolTip($mudar, "Salvando em: $pasta")
+    $status.AppendText("`r`n> agora salva em: $pasta")
+})
 $perfilCx = Novo CheckBox @{ Text = "Separar em pastas por perfil (@nome)"; Location = "310,318"; Size = "280,28"; FlatStyle = "Flat"; ForeColor = $cor.texto; Cursor = "Hand" }
 $opcoes = Join-Path $dados "opcoes.txt"   # "quantos perfil", ex: "1 0"
 $q, $pf = "$(Get-Content -LiteralPath $opcoes -TotalCount 1 -ErrorAction SilentlyContinue)".Split(' ')
@@ -178,7 +190,7 @@ $qualCb.SelectedIndex = $Qualidade
 
 function Ocupado($sim) {
     $canc.Visible = $sim; $upd.Visible = -not $sim
-    foreach ($c in $btn, $btnCt, $qualCb, $fmtCb, $deCx, $ateCx, $qtdCb, $perfilCx, $upd) { $c.Enabled = -not $sim }
+    foreach ($c in $btn, $btnCt, $qualCb, $fmtCb, $deCx, $ateCx, $qtdCb, $perfilCx, $mudar, $upd) { $c.Enabled = -not $sim }
     if (-not $sim) { $qualCb.Enabled = $fmtCb.SelectedIndex -in 0, 3 }
     if ($sim) { $ponto.Text = "●  BAIXANDO"; $ponto.ForeColor = $cor.ciano; $enche.BackColor = $cor.ciano; $btn.BackColor = $cor.borda }
     else { $btn.BackColor = $cor.ciano }
@@ -363,7 +375,8 @@ function Achou-Versao {
         "recusada" { Registrar "versão nova recusada: assinatura não confere"; "recusei uma versão nova porque a assinatura não é do Rogério. A sua continua normal." }
         "pronta"   {
             if ($timer.Enabled -or -not $script:sinal) { $status.AppendText("`r`n> versão $num pronta: ela abre na próxima vez que você abrir o app."); $script:nova = $null; $rodape.Text = "versão $versao  ●  a $num abre na próxima vez"; return }   # baixando, ou no Corte
-            Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", "`"$raiz\abrir.ps1`""   # o segundo Hidden é necessário: sem ele o Windows esconde também a janela do app
+            if (Test-Path -LiteralPath "$raiz\Rogerio Baixador.exe") { Start-Process "$raiz\Rogerio Baixador.exe" }   # lançador (instalador 12+)
+            else { Start-Process powershell -WindowStyle Hidden -ArgumentList "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", "`"$raiz\abrir.ps1`"" }   # o segundo Hidden é necessário: sem ele o Windows esconde também a janela do app
             Atender $false; $form.Close(); return
         }
         default    { "não consegui ver se tem versão nova do app. A sua ($versao) continua funcionando." }

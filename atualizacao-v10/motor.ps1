@@ -132,6 +132,9 @@ function Resumo($arq) {
 function Motivo($err) {
     $linhaErro = (($err -split "`n") | Where-Object { $_ -match 'ERROR' }) -join " "
     if (-not $linhaErro) { $linhaErro = $err }
+    $insta = $script:link -match '^https?://([\w-]+\.)*instagram\.com/'
+    if ($insta -and $script:link -match 'instagram\.com/[\w.]+/saved(/|$)') { return "Link da página de salvos não dá pra colar no app. Abre seus salvos no navegador e clica em `"Baixar salvos`" na extensão." }
+    if ($insta -and $linhaErro -match 'HTTP Error 429|rate.?limit|Please wait a few minutes|too many requests') { return "O Instagram travou por um tempo (muitos pedidos seguidos). Espera uns minutos e clica em BAIXAR de novo: ele tenta só os que faltaram." + $(if (-not (Test-Path -LiteralPath $sessaoInsta)) { " Mandando pela extensão com o Instagram logado, isso acontece bem menos." }) }   # 429: no teste, passou em 1 a 2 minutos
     if ($script:daExtensao[$script:link] -eq "loja" -and $linhaErro -match 'youtube|Unsupported URL|No suitable') { return "Não achei vídeo que a extensão possa baixar aqui. Vídeo do YouTube não vale." }
     if ($script:corte -and $linhaErro -match 'ffmpeg exited') { return "Não consegui pegar esse pedaço. Confere se o vídeo vai até esse tempo." }
     switch -regex ($linhaErro) {
@@ -146,9 +149,13 @@ function Motivo($err) {
         }
         'Giving up after|more expected|IncompleteRead|Connection (reset|aborted|broken)|WinError 100(53|54|60)' { return "A conexão caiu no meio. Clica em BAIXAR de novo: ele continua de onde parou." }
         'Private video|video is private|is private' { return "Vídeo privado: não dá pra baixar." }
-        'login required|log ?in|requires authentication|use --cookies|empty media response|not available.*login' { return "Esse só abre com login no site: não dá pra baixar." }
+        'login required|log ?in|requires authentication|use --cookies|empty media response|not available.*login' {
+            if ($insta -and (Test-Path -LiteralPath (Join-Path $dados "instagram.sessao"))) { return "O Instagram não aceitou seu login (pode ter vencido). Abre o Instagram no navegador, confere se está logado e manda de novo pela extensão." }
+            if ($insta) { return "Esse post do Instagram só abre com login. Abre o Instagram logado no navegador e manda pela extensão: ela passa o seu login pro app." }
+            return "Esse só abre com login no site: não dá pra baixar."
+        }
         'No video could be found'               { return "Esse link não tem vídeo." }
-        'No video formats found'                { if ($script:link -match 'instagram\.com/') { return "Esse post só tem foto. Pra baixar a foto, escolhe o formato MP4 (vídeo e foto)." } }
+        'No video formats found|There is no video in this post' { if ($script:link -match 'instagram\.com/') { return "Esse post só tem foto. Pra baixar a foto, escolhe o formato MP4 (vídeo e foto)." } }
         'audio codec'                           { return "Esse link não tem som." }
         'Unsupported URL|not a valid URL|HTTP Error 404|404: Not Found' { return "Link inválido ou não existe mais." }
         'unavailable|has been removed|no longer available|copyright' { return "Vídeo indisponível ou removido." }
@@ -260,13 +267,14 @@ function Enfileirar($links, $fmt, $qual, $corte, $json, $pacote) {
 }
 $script:guardados = New-Object Collections.ArrayList
 function Guardar {   # não deu pra salvar na pasta dos vídeos: o que já foi baixado fica nos temporários, e BAIXAR de novo só precisa salvar
-    Get-ChildItem -LiteralPath $script:j.dir -File | Where-Object { $_.Extension -notin ".log", ".txt" } | ForEach-Object { [void]$script:guardados.Add($_.FullName) }
+    Get-ChildItem -LiteralPath $script:j.dir -File | Where-Object { $_.Extension -notin ".log", ".txt", ".cookies" } | ForEach-Object { [void]$script:guardados.Add($_.FullName) }
 }
 # Terminou um link: a pasta dele sai. Se ele caiu, o pedaço já baixado fica, pra continuar dele no BAIXAR de novo.
 function Fechar-Link {
     $j = $script:j
     if (-not $j -or -not $j.dir -or -not (Test-Path -LiteralPath $j.dir)) { return }
     $guarda = $script:falhas -contains $j.link
+    Apagar-Sessao $j.dir
     Get-ChildItem -LiteralPath $j.dir -File | Where-Object { $_.Extension -notin ".log", ".txt" -and $script:guardados -notcontains $_.FullName -and -not ($guarda -and $_.Name -match '\.(part|ytdl)|\.f[\w-]+\.\w+$') } | Remove-Item -ErrorAction SilentlyContinue
 }
 function Limpar-Restos([switch]$Tudo) {   # sem Tudo: o que é de link que caiu fica
@@ -279,6 +287,25 @@ function Logs-Padrao { $script:saida = Join-Path $tmp "saida.log"; $script:erros
 function Codigo($texto) { $h = [Security.Cryptography.SHA256]::Create(); -join ($h.ComputeHash([Text.Encoding]::UTF8.GetBytes($texto))[0..2] | ForEach-Object { $_.ToString("x2") }) }
 
 # Vídeo que veio da extensão sai pelo filtro.js: uma página não consegue levar o app pra dentro da rede da casa. Devolve a porta.
+# ---------- login do Instagram ----------
+# A extensão passa os cookies do instagram.com pra ponte, que guarda em instagram.sessao criptografado pelo Windows (DPAPI:
+# só esta conta deste PC abre). Aqui ele é aberto só na hora de baixar um link do Instagram, numa cópia na pasta desse link,
+# que é apagada assim que o yt-dlp termina. O yt-dlp só manda cookie pro domínio dele (instagram.com), nunca pra outro site.
+# A sessão nunca vai pro registro nem pro relatório de erro.
+$sessaoInsta = Join-Path $dados "instagram.sessao"
+$sessaoSal = [Text.Encoding]::UTF8.GetBytes("RogerioBaixador-instagram")
+function Sessao-Instagram($dir) {
+    if (-not (Test-Path -LiteralPath $sessaoInsta)) { return }
+    try {
+        Add-Type -AssemblyName System.Security
+        $texto = [Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($sessaoInsta), $sessaoSal, "CurrentUser")
+        $cj = Join-Path $dir "sessao.cookies"
+        [IO.File]::WriteAllBytes($cj, $texto)
+        $cj
+    } catch { Registrar "não consegui abrir o login do Instagram guardado ($($_.Exception.GetType().Name))" }
+}
+function Apagar-Sessao($dir) { if ($dir) { Remove-Item -LiteralPath (Join-Path $dir "sessao.cookies") -Force -ErrorAction Ignore } }
+
 function Filtro {
     $arq = "$tmp\filtro.txt"
     if (-not $script:filtro -or $script:filtro.HasExited) {
@@ -293,7 +320,7 @@ function Filtro {
 # Monta o pedido de um link sem mexer no link que está sendo trabalhado agora: assim o próximo já pode ir baixando.
 # Cada link tem a sua pasta (sempre a mesma pro mesmo pedido: BAIXAR de novo continua o pedaço).
 function Preparar($item) {
-    $j = @{ link = $item.link; fmt = $item.fmt; qual = $item.qual; corte = $item.corte; json = $item.json; perfil = $(if ($null -ne $item.pacote) { [bool]$item.pacote } else { $script:perfil }); pack = $(if ($item.pacote -is [string]) { $item.pacote })
+    $j = @{ link = $item.link; fmt = $item.fmt; qual = $item.qual; corte = $item.corte; json = $item.json; perfil = $(if ($null -ne $item.pacote) { [bool]$item.pacote } else { $script:perfil }); caixinha = $null -eq $item.pacote; pack = $(if ($item.pacote -is [string]) { $item.pacote })
             dir = Join-Path $tmp "l-$(Codigo "$($item.link)|$($item.fmt)|$($item.qual)|$($item.corte)")" }
     $j.saida = "$($j.dir)\saida.log"; $j.erros = "$($j.dir)\erros.log"; $j.feitos = "$($j.dir)\feitos.txt"; $j.perfis = "$($j.dir)\perfis.txt"; $j.imagens = "$($j.dir)\imagens.txt"
     New-Item -ItemType Directory -Force $j.dir | Out-Null
@@ -333,13 +360,20 @@ function Preparar($item) {
     # Só no MP4 e só no Instagram (testado sem login). A foto fica na pasta temporária e o Imagens leva ela com o nome certo;
     # a capa de item que tem vídeo ganha "_v_" e some no fim. Foto = sem formato e sem duração ("formats.0.format_id,duration"):
     # foto vem com formats = [] (o "&" do yt-dlp trata lista vazia como preenchida), e vídeo que veio sem formato ainda tem duração.
-    # O nome sai no before_dl, antes da conversão pra jpg.
+    # Todos os tamanhos (--write-all-thumbnails): a ordem da lista do Instagram muda de post pra post (às vezes a original
+    # vem primeiro e a prévia de 640 px por último), então o Imagens fica com o MAIOR arquivo, que é a original.
     # Foto (JPG): o mesmo, sem baixar vídeo nenhum (--skip-download): só as fotos do post.
     if ($j.fmt -eq 4) { $a += "--skip-download" }
     if ($j.fmt -in 0, 4 -and $j.link -match '^https?://([\w-]+\.)*instagram\.com/') {
-        $a += @("--ignore-no-formats-error", "--write-thumbnail", "--convert-thumbnails", "jpg", "-P", "`"thumbnail:$($j.dir)`"",
+        $a += @("--ignore-no-formats-error", "--write-all-thumbnails", "-P", "`"thumbnail:$($j.dir)`"",
                 "-o", "`"thumbnail:%(formats.0.format_id,duration&_v_|)s%(id)s.%(ext)s`"",
                 "--print-to-file", "`"before_dl:%(playlist_count|1)s|%(formats.0.format_id,duration&V|I)s|%(id)s|%(channel,uploader_id|foto)s|%(thumbnails.-1.filepath)s`"", "`"$($j.imagens)`"")
+    }
+    # Instagram: com o seu login (se a extensão já passou), vem foto original e vídeo em 1080p, e abrem os posts que pedem login.
+    # Uma pausa curta entre os pedidos, pro Instagram não achar que é robô.
+    if ($j.link -match '^https?://([\w-]+\.)*instagram\.com/') {
+        $cj = Sessao-Instagram $j.dir
+        if ($cj) { $a += @("--cookies", "`"$cj`"", "--sleep-requests", "1") }
     }
     if ($ext) { $a += @("--proxy", "http://127.0.0.1:$($j.porta)", "--max-filesize", "20G") }   # 20G: um clique não enche o disco (só vale quando o site diz o tamanho)
     if ($script:daExtensao[$j.link] -eq "loja") { $a += @("--use-extractors", '"default,-youtube.*"') }
@@ -427,15 +461,27 @@ function Nome-Perfil($p) {
 # Fotos do Instagram que o yt-dlp salvou (ver Preparar): linhas "total|I|id|dono|arquivo". "V" = capa de vídeo, não entra.
 # Nome na pasta: "Foto de <dono> [id].jpg" (o título que o yt-dlp dá pra foto é "Video by ...").
 function Imagens {
+    $todas = @(Get-ChildItem -LiteralPath $script:j.dir -File | Where-Object { $_.Name -notlike "_v_*" -and $_.Name -match '\.\d+\.(jpe?g|png|webp|avif|heic)$' })
     foreach ($l in @(Get-Content -LiteralPath $script:j.imagens -Encoding UTF8 -ErrorAction Ignore)) {
         $c = $l.Split('|')
-        if ($c.Count -lt 5 -or $c[1] -ne 'I' -or $c[-1] -notmatch '^[a-zA-Z]:\\') { continue }
+        if ($c.Count -lt 5 -or $c[1] -ne 'I') { continue }
         $id = $c[2] -replace '[^\w-]', ''; $dono = ($c[3..($c.Count - 2)] -join '|') -replace '[^\w.-]', '_'
-        # o caminho anotado pode ter mudado: convertida pra jpg depois, ou (no Foto JPG, sem download) renomeada pro <id>.jpg
-        $p = @($c[-1], [IO.Path]::ChangeExtension($c[-1], ".jpg"), (Join-Path $script:j.dir "$id.jpg"), (Join-Path $script:j.dir "$id$([IO.Path]::GetExtension($c[-1]))")) |
-             Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-        if (-not $p) { continue }
-        if ((Test-Path -LiteralPath $p) -and $p.StartsWith("$($script:j.dir)\")) { @{ arq = $p; id = $id; total = $c[0]; nome = "Foto de $dono [$id]$([IO.Path]::GetExtension($p))" } }
+        if (-not $id) { continue }
+        # os tamanhos desta foto: "<id>.<n>.ext" (Foto JPG) ou "<título> [<id>].<n>.ext" (MP4). Vale a de MAIS PIXELS, não a de
+        # mais bytes: o Instagram também manda recortes quadrados (1080x1080) que pesam mais que a foto inteira (1080x1350).
+        # Só os 5 maiores arquivos são medidos (a original sempre está entre eles; medir os 14 deixaria a janela lenta).
+        $f = $todas | Where-Object { $_.Name.StartsWith("$id.") -or $_.Name.Contains("[$id]") } | Sort-Object Length -Descending | Select-Object -First 5 |
+             Sort-Object @{ e = { $w, $h = @(Sonda $_.FullName "stream=width,height"); [long]$w * [long]$h }; Descending = $true }, @{ e = { $_.Length }; Descending = $true } |
+             Select-Object -First 1
+        if (-not $f) { continue }
+        $p = $f.FullName
+        if ($f.Extension -notmatch '^\.(jpe?g|png)$') {   # webp/avif/heic: o Premiere não abre. JPG na qualidade máxima.
+            $jpg = Join-Path $script:j.dir "foto-$id.jpg"
+            & $prog.ffmpeg -v error -y -i "$p" -frames:v 1 -q:v 1 "$jpg" 2>$null
+            if (-not (Test-Path -LiteralPath $jpg)) { continue }
+            $p = $jpg
+        }
+        @{ arq = $p; id = $id; total = $c[0]; nome = "Foto de $dono [$id]$([IO.Path]::GetExtension($p))" }
     }
 }
 
@@ -535,6 +581,7 @@ function FimImagem {
 }
 
 function FimDownload {
+    Apagar-Sessao $script:j.dir   # o yt-dlp já terminou: a cópia do login sai na hora
     # cada linha é um arquivo pronto: total de itens do link|id|endereço interno (em json: pode ter mais de um)|arquivo
     $linhas = @(if (Test-Path $feitos) { Get-Content $feitos -Encoding UTF8 })
     $fotos = @(Imagens)
@@ -553,8 +600,8 @@ function FimDownload {
         Proximo; return
     }
     # Uma parte falhou: o que deu certo é salvo, e o link fica na caixa pra tentar de novo.
-    # Post de foto termina com "No video formats found" (é só aviso de que não tinha vídeo): isso sozinho não é falha.
-    $soFoto = $fotos.Count -and -not (($err -split "`n") | Where-Object { $_ -match 'ERROR' -and $_ -notmatch 'No video formats found' })
+    # Post de foto termina com "No video formats found" ou "There is no video in this post" (é só aviso de que não tinha vídeo): isso sozinho não é falha.
+    $soFoto = $fotos.Count -and -not (($err -split "`n") | Where-Object { $_ -match 'ERROR' -and $_ -notmatch 'No video formats found|There is no video in this post' })
     if ($script:proc.ExitCode -ne 0 -and -not $soFoto) { Falhou "Salvei $($linhas.Count + $fotos.Count) arquivo(s), mas outros falharam: $(Motivo $err)" }
     elseif ($pulou) { Anotar "AVISO  Pulei vídeo ao vivo$(if ($script:Formato -eq 3) { ' ou com mais de 30 segundos' })." }
 
@@ -565,7 +612,9 @@ function FimDownload {
         [void]$script:continua.Add($script:link)
     } else { $script:inicio.Remove($script:link) }
 
-    $perfis = if ($script:j.perfil) { Pastas-Perfil } else { @{} }
+    # pela caixinha, um item só vai solto na pasta dos vídeos: pasta do perfil só quando o link traz mais de um (perfil, carrossel)
+    $umSo = $script:j.caixinha -and (@($linhas).Count + @($fotos).Count) -le 1
+    $perfis = if ($script:j.perfil -and -not $umSo) { Pastas-Perfil } else { @{} }
     foreach ($f in $fotos) { $r = Reduzir $f.arq $f.nome; [void](Entregar $r.arq $r.nome (Sub $perfis[$f.id])) }
     $script:trabalhos = New-Object Collections.Queue
     foreach ($l in $linhas) {
